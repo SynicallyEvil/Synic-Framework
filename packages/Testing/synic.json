@@ -1,0 +1,5 @@
+{
+  "name": "synic/testing",
+  "version": "0.2.0",
+  "description": "In-process HTTP testing helpers and fakes."
+}

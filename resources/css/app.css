@@ -1,0 +1,3 @@
+/* Intentionally tiny: Synic does not force a design system. */
+:root { font-family: system-ui, sans-serif; }
+.synic-card { border: 1px solid currentColor; border-radius: .5rem; padding: 1rem; }

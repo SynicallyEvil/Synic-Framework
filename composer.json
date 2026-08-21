@@ -1,0 +1,22 @@
+{
+  "name": "synicallyevil/synic",
+  "description": "Synic - a modular PHP framework for websites, APIs, admin tools, and server-rendered applications.",
+  "type": "project",
+  "license": "MIT",
+  "require": {
+    "php": ">=8.2"
+  },
+  "autoload": {
+    "psr-4": {
+      "Synic\\Core\\": "core/",
+      "App\\": "app/",
+      "Synic\\Packages\\": "packages/"
+    },
+    "files": [
+      "core/Support/helpers.php"
+    ]
+  },
+  "scripts": {
+    "test": "php tests/run.php"
+  }
+}

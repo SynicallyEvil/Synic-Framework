@@ -1,0 +1,5 @@
+{
+  "name": "synic/frontend",
+  "version": "0.2.0",
+  "description": "Assets, Vite, HTMX, Live, pages and generated TypeScript."
+}

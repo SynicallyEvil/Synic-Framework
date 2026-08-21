@@ -1,0 +1,31 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Composer / Node dependencies
+/vendor/
+/node_modules/
+
+# Frontend build output
+/public/build/
+/resources/js/generated/
+.synic-frontend.json
+
+# Runtime data
+/storage/logs/*.log
+/storage/framework/cache/*
+/storage/framework/installed.lock
+/database/*.sqlite
+/database/*.sqlite3
+
+# Keep placeholder files
+!/storage/logs/.gitkeep
+
+# IDE / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+!/storage/framework/cache/.gitkeep

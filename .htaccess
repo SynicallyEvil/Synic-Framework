@@ -1,0 +1,8 @@
+Options -Indexes
+RewriteEngine On
+
+# Shared-hosting fallback: protect internals while forwarding public requests
+# into public/. "tests" is not blocked because /tests/* is a Synic route.
+RewriteRule ^(?:app|config|core|database|docs|packages|resources|routes|storage|vendor)(?:/|$) - [F,L]
+RewriteRule ^public(?:/|$) - [L]
+RewriteRule ^(.*)$ public/$1 [L]

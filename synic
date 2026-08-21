@@ -1,0 +1,232 @@
+#!/usr/bin/env php
+<?php
+
+$basePath = __DIR__;
+$GLOBALS['synic_base_path'] = $basePath;
+require is_file($basePath . '/vendor/autoload.php') ? $basePath . '/vendor/autoload.php' : $basePath . '/bootstrap.php';
+$app = new Synic\Core\Application($basePath);
+$GLOBALS['synic_app'] = $app;
+$app->registerProviders();
+require $basePath . '/routes/web.php';
+
+$command = $argv[1] ?? 'help';
+$args = array_slice($argv, 2);
+
+$writeGenerated = static function (string $path, string $contents): void {
+    if (!is_dir(dirname($path))) mkdir(dirname($path), 0775, true);
+    file_put_contents($path, $contents);
+    echo "Generated: {$path}\n";
+};
+
+switch ($command) {
+    case 'help':
+        echo "Synic CLI " . \Synic\Core\Support\Version::VERSION . "\n\n";
+        echo "Core commands:\n";
+        echo "  serve [host:port]          Start PHP development server\n";
+        echo "  route:list                 Show registered routes\n";
+        echo "  doctor                     Check PHP/runtime requirements\n";
+        echo "  migrate                    Run migrations\n";
+        echo "  migrate:rollback           Roll back migrations\n";
+        echo "  make:controller Name       Generate a controller\n";
+        echo "  install:check              Check zero-Composer/shared-hosting readiness\n";
+        echo "  install:key                Generate an application key\n";
+        echo "  package:discover           Show discovered Synic package manifests\n";
+        echo "  make:admin Name            Generate an AdminResource class\n";
+        echo "  optimize                   Generate production metadata caches\n";
+        echo "  optimize:clear             Remove Synic production metadata caches\n";
+        echo "  deploy:check               Run production preflight checks\n";
+        echo "  test                       Run the built-in smoke suite\n";
+        echo "  compatibility              Run runtime/deployment compatibility matrix\n";
+        echo "  security:audit             Run read-only security checks\n";
+        echo "  benchmark [iterations]     Run local regression micro-benchmarks\n";
+        echo "  upgrade:check              Show local upgrade-readiness guidance\n";
+        echo "  version                    Print the Synic framework version\n\n";
+        echo "Frontend commands (Phases 41-50):\n";
+        echo "  frontend:install [preset]  Configure vanilla|htmx|alpine|react|vue|svelte|headless\n";
+        echo "  frontend:check             Inspect frontend project readiness\n";
+        echo "  frontend:routes            Generate resources/js/generated/routes.ts\n";
+        echo "  frontend:types             Generate example app types\n";
+        echo "  frontend:api               Generate the shared TypeScript API client\n";
+        echo "  make:component Name        Generate a server component\n";
+        echo "  make:live Name             Generate a live component\n";
+        echo "  make:page Name             Generate a frontend page placeholder\n";
+        echo "  make:form Name             Generate a PHP form object\n";
+        break;
+
+    case 'serve':
+        $host = $args[0] ?? '127.0.0.1:8000';
+        passthru(PHP_BINARY . ' -S ' . escapeshellarg($host) . ' -t ' . escapeshellarg($basePath . '/public') . ' ' . escapeshellarg($basePath . '/public/router.php'));
+        break;
+
+    case 'route:list':
+        foreach ($app->router()->routes() as $route) printf("%-7s %-30s %s\n", $route->method, $route->path, $route->name ?? '-');
+        break;
+
+    case 'doctor':
+        $checks = [
+            'PHP >= 8.2' => version_compare(PHP_VERSION, '8.2.0', '>='),
+            'PDO extension' => extension_loaded('pdo'),
+            'JSON extension' => extension_loaded('json'),
+            'mbstring extension' => extension_loaded('mbstring'),
+            'storage writable' => is_writable($basePath . '/storage'),
+            '.env present' => is_file($basePath . '/.env'),
+        ];
+        foreach ($checks as $label => $ok) printf("[%s] %s\n", $ok ? 'PASS' : 'WARN', $label);
+        break;
+
+    case 'migrate':
+        foreach (glob($basePath . '/database/migrations/*.php') ?: [] as $file) {
+            $migration = require $file; $migration->up(); echo 'Migrated: ' . basename($file) . PHP_EOL;
+        }
+        break;
+
+    case 'migrate:rollback':
+        foreach (array_reverse(glob($basePath . '/database/migrations/*.php') ?: []) as $file) {
+            $migration = require $file; $migration->down(); echo 'Rolled back: ' . basename($file) . PHP_EOL;
+        }
+        break;
+
+    case 'make:controller':
+        $name = preg_replace('/[^A-Za-z0-9_]/', '', $args[0] ?? 'ExampleController');
+        $path = $basePath . '/app/Controllers/' . $name . '.php';
+        if (is_file($path)) { fwrite(STDERR, "Already exists: {$path}\n"); exit(1); }
+        $writeGenerated($path, "<?php\n\nnamespace App\\Controllers;\n\nfinal class {$name}\n{\n    public function index()\n    {\n        return response('{$name}');\n    }\n}\n");
+        break;
+
+    case 'frontend:install':
+        $preset = strtolower($args[0] ?? 'vanilla');
+        $allowed = ['vanilla','htmx','alpine','react','vue','svelte','headless'];
+        if (!in_array($preset, $allowed, true)) { fwrite(STDERR, 'Unknown preset. Use: ' . implode(', ', $allowed) . "\n"); exit(1); }
+        file_put_contents($basePath . '/.synic-frontend.json', json_encode(['preset'=>$preset, 'installed_at'=>gmdate(DATE_ATOM)], JSON_PRETTY_PRINT));
+        echo "Configured Synic frontend preset: {$preset}\n";
+        echo $preset === 'vanilla' || $preset === 'headless'
+            ? "No Node dependency is required.\n"
+            : "Run npm install when you want the optional Vite toolchain.\n";
+        break;
+
+    case 'frontend:check':
+        $checks = (new Synic\Packages\Frontend\DevTools\FrontendInspector())->checks($basePath);
+        foreach ($checks as $label => $ok) printf("[%s] %s\n", $ok ? 'PASS' : 'INFO', $label);
+        break;
+
+    case 'frontend:routes':
+        $contents = (new Synic\Packages\Frontend\Types\RouteTypeGenerator())->generate($app->router()->routes());
+        $writeGenerated($basePath . '/resources/js/generated/routes.ts', $contents);
+        break;
+
+    case 'frontend:types':
+        $contents = (new Synic\Packages\Frontend\Types\TypeScriptGenerator())->interface('User', [
+            'id'=>'int', 'name'=>'string', 'email'=>'string', 'active'=>'bool'
+        ]);
+        $writeGenerated($basePath . '/resources/js/generated/models.ts', $contents);
+        break;
+
+    case 'frontend:api':
+        $contents = (new Synic\Packages\Frontend\Api\ApiClientGenerator())->generate();
+        $writeGenerated($basePath . '/resources/js/generated/api.ts', $contents);
+        break;
+
+    case 'make:component':
+    case 'make:live':
+    case 'make:form':
+        $name = preg_replace('/[^A-Za-z0-9_]/', '', $args[0] ?? 'Example');
+        if ($command === 'make:component') {
+            $path = $basePath . '/app/Components/' . $name . '.php';
+            $body = "<?php\n\nnamespace App\\Components;\n\nuse Synic\\Packages\\Frontend\\Components\\Component;\n\nfinal class {$name} extends Component\n{\n    public function view(): string { return 'components." . strtolower($name) . "'; }\n}\n";
+        } elseif ($command === 'make:live') {
+            $path = $basePath . '/app/Live/' . $name . '.php';
+            $body = "<?php\n\nnamespace App\\Live;\n\nuse Synic\\Packages\\Frontend\\Live\\LiveComponent;\n\nfinal class {$name} extends LiveComponent\n{\n    public int \$count = 0;\n    public function increment(): void { \$this->count++; }\n    public function view(): string { return 'components." . strtolower($name) . "'; }\n}\n";
+        } else {
+            $path = $basePath . '/app/Forms/' . $name . '.php';
+            $body = "<?php\n\nnamespace App\\Forms;\n\nfinal class {$name}\n{\n    public static function rules(): array { return []; }\n}\n";
+        }
+        if (is_file($path)) { fwrite(STDERR, "Already exists: {$path}\n"); exit(1); }
+        $writeGenerated($path, $body);
+        break;
+
+    case 'make:page':
+        $name = preg_replace('/[^A-Za-z0-9_\/-]/', '', $args[0] ?? 'Example');
+        $path = $basePath . '/resources/js/pages/' . $name . '.js';
+        if (is_file($path)) { fwrite(STDERR, "Already exists: {$path}\n"); exit(1); }
+        $writeGenerated($path, "export default function page(props = {}) {\n  return { name: '" . addslashes($name) . "', props };\n}\n");
+        break;
+
+    case 'install:check':
+        $checks = app(\Synic\Packages\Installer\Installer::class)->requirements();
+        foreach ($checks as $label => $check) printf("[%s] %-24s %s\n", $check['ok'] ? 'PASS' : 'FAIL', $label, $check['details']);
+        break;
+
+    case 'install:key':
+        echo app(\Synic\Packages\Installer\Installer::class)->generateKey() . PHP_EOL;
+        break;
+
+    case 'package:discover':
+        foreach (app(\Synic\Packages\Packages\PackageRegistry::class)->all() as $package) {
+            printf("%-28s %-10s %s\n", $package['name'], $package['version'], $package['metadata']['description'] ?? '');
+        }
+        break;
+
+    case 'make:admin':
+        $name = preg_replace('/[^A-Za-z0-9_]/', '', $args[0] ?? 'ExampleResource');
+        if (!str_ends_with($name, 'Resource')) $name .= 'Resource';
+        $path = $basePath . '/app/Admin/' . $name . '.php';
+        if (is_file($path)) { fwrite(STDERR, "Already exists: {$path}\n"); exit(1); }
+        $writeGenerated($path, "<?php\n\nnamespace App\\Admin;\n\nuse Synic\\Packages\\Admin\\AdminField;\nuse Synic\\Packages\\Admin\\AdminResource;\n\nfinal class {$name} extends AdminResource\n{\n    protected string \\$model = \\App\\Models\\User::class;\n\n    public function fields(): array\n    {\n        return [\n            AdminField::make('id')->readonly(),\n            AdminField::make('name'),\n        ];\n    }\n}\n");
+        break;
+
+    case 'optimize':
+        $optimizer = new \Synic\Packages\Performance\Optimizer();
+        $result = $optimizer->optimize($basePath, $app->router()->routes(), ['app'=>$app->config()->get('app',[]), 'database'=>$app->config()->get('database',[])]);
+        foreach ($result as $key=>$value) echo $key . ': ' . $value . PHP_EOL;
+        break;
+
+    case 'optimize:clear':
+        (new \Synic\Packages\Performance\Optimizer())->clear($basePath);
+        echo "Synic optimization metadata cleared.\n";
+        break;
+
+    case 'deploy:check':
+        foreach (\Synic\Packages\Deployment\ProductionCheck::run($basePath) as $label=>$ok) printf("[%s] %s\n", $ok ? 'PASS' : 'WARN', $label);
+        break;
+
+
+    case 'version':
+        echo \Synic\Core\Support\Version::VERSION . " (" . \Synic\Core\Support\Version::CHANNEL . ")\n";
+        break;
+
+    case 'compatibility':
+        $report=(new \Synic\Packages\Stability\CompatibilityReport())->run($basePath);
+        echo json_encode($report, JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES) . PHP_EOL;
+        break;
+
+    case 'security:audit':
+        $audit=new \Synic\Packages\Security\SecurityAudit();
+        $checks=$audit->run($basePath);
+        foreach($checks as $label=>$ok) printf("[%s] %s\n", $ok ? 'PASS' : 'WARN', $label);
+        $score=$audit->score($checks);
+        printf("Score: %d/%d (%d%%)\n",$score['passed'],$score['total'],$score['percent']);
+        break;
+
+    case 'benchmark':
+        $iterations=max(10,(int)($args[0]??1000));
+        $runner=new \Synic\Packages\Benchmarks\BenchmarkRunner();
+        $results=[];
+        $results[]=$runner->measure('container.resolve',fn()=>app(\App\Services\Greeter::class),$iterations);
+        $results[]=$runner->measure('route.generate',fn()=>route('hello',['name'=>'Bench']),$iterations);
+        $client=new \Synic\Packages\Testing\TestClient($app,'');
+        $results[]=$runner->measure('http.api_status',fn()=>$client->get('/api/status'),max(10,(int)($iterations/10)));
+        echo json_encode($results,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL;
+        break;
+
+    case 'upgrade:check':
+        echo json_encode((new \Synic\Packages\Stability\UpgradeChecker())->check($basePath),JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL;
+        break;
+
+    case 'test':
+        passthru(PHP_BINARY . ' ' . escapeshellarg($basePath . '/tests/run.php'), $code);
+        exit($code);
+
+    default:
+        fwrite(STDERR, "Unknown command: {$command}\n");
+        exit(1);
+}

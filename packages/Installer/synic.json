@@ -1,0 +1,5 @@
+{
+  "name": "synic/installer",
+  "version": "0.1.0",
+  "description": "Zero-Composer runtime and environment installer."
+}

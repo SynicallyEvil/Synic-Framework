@@ -1,0 +1,2 @@
+<?php /** @var string $content */ ?>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="synic-base-path" content="<?= htmlspecialchars(app_base_path(), ENT_QUOTES, 'UTF-8') ?>"><title><?= htmlspecialchars($title ?? 'Synic', ENT_QUOTES, 'UTF-8') ?></title><link rel="stylesheet" href="<?= htmlspecialchars(asset('assets/synic.css'), ENT_QUOTES, 'UTF-8') ?>"></head><body><main class="container"><?= $content ?></main></body></html>
